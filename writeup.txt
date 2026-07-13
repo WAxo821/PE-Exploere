@@ -1,0 +1,42 @@
+1. Project Goals
+
+This project is a lightweight PE file parser and also my first project. Since
+this is my first project, it still has many imperfections. Right now it can
+parse the IMAGE_FILE_HEADER, IMAGE_OPTIONAL_HEADER, and IMAGE_SECTION_HEADER
+of a PE file and dump their fields — such as Machine, NumberOfSections,
+AddressOfEntryPoint, ImageBase, and section names — to the console. However, it
+cannot yet distinguish between PE32 and PE32+, and there are still problems in
+many places.
+
+2. Project Architecture
+
+The current architecture consists of the Main function, which orchestrates all
+calls and prints the output; the PEReader class, which is responsible for reading
+raw data from the file; separate classes for parsing each header and returning
+structured results; and a PathValidator for checking the user's input path.
+
+I chose to split the project into modules by responsibility because it makes
+maintenance easier later on and keeps the code clean.
+
+3. Technical Implementation
+
+When the program starts, it reads the user input and checks three conditions:
+the path is not empty, the file exists, and the file is a valid PE. Once all
+three checks pass, the program reads the IMAGE_FILE_HEADER structure and passes
+the raw bytes to the ImageFileHeader constructor, which parses them into named
+fields that can be accessed later from Main.
+
+The IMAGE_OPTIONAL_HEADER comes next. Its size varies between PE32 and PE32+,
+so the parser first reads the SizeOfOptionalHeader field from the already-parsed
+FileHeader, then uses that value to allocate a buffer of the correct length and
+read the Optional Header from disk. The raw bytes are passed to the
+AnalysisOptionalHeader constructor for parsing.
+
+Finally, the IMAGE_SECTION_HEADER table begins immediately after the Optional
+Header. To reach it, the program computes the offset as:
+
+    NT_HEADER + 24 + SizeOfOptionalHeader + (index × 40)
+
+This skips past the File Header and the variable-length Optional Header to land
+at the correct section entry. Each 40-byte section header is then parsed by the
+ImageSectionHeader constructor, and this process repeats for every section.
