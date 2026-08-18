@@ -1,42 +1,41 @@
 1. Project Goals
 
-This project is a lightweight PE file parser and also my first project. Since
-this is my first project, it still has many imperfections. Right now it can
-parse the IMAGE_FILE_HEADER, IMAGE_OPTIONAL_HEADER, and IMAGE_SECTION_HEADER
-of a PE file and dump their fields — such as Machine, NumberOfSections,
-AddressOfEntryPoint, ImageBase, and section names — to the console. However, it
-cannot yet distinguish between PE32 and PE32+, and there are still problems in
-many places.
+PE_Explorer is a lightweight PE file parser written in C# that runs entirely
+from the command line. It parses the IMAGE_FILE_HEADER, IMAGE_OPTIONAL_HEADER
+(both PE32 and PE32+), the section table, import table, export table, resource
+tree, base relocations, TLS directory, debug directory (including CodeView
+signatures and the PDB path), certificate table and delay import table, and
+prints everything in CFF Explorer style with aligned field names and
+hexadecimal values. It also reports file hashes (MD5 / SHA1 / SHA256).
 
 2. Project Architecture
 
-The current architecture consists of the Main function, which orchestrates all
-calls and prints the output; the PEReader class, which is responsible for reading
-raw data from the file; separate classes for parsing each header and returning
-structured results; and a PathValidator for checking the user's input path.
+The code is split by responsibility so that modules stay decoupled:
 
-I chose to split the project into modules by responsibility because it makes
-maintenance easier later on and keeps the code clean.
+- PEValidator checks whether the file is a valid PE (MZ and PE signatures).
+- PEParser is the only parsing class. It keeps the whole file in a byte[]
+  and reads every structure from it, packing the results into data classes.
+- Data classes (names ending in *Data) are plain containers: properties
+  only, no logic.
+- Program is the entry point. It orchestrates validation, parsing and
+  output. Each module knows nothing about where data comes from or where
+  it goes, so adding a new table only touches three places: one data
+  class, one method in PEParser, and one print block in Program.
 
 3. Technical Implementation
 
-When the program starts, it reads the user input and checks three conditions:
-the path is not empty, the file exists, and the file is a valid PE. Once all
-three checks pass, the program reads the IMAGE_FILE_HEADER structure and passes
-the raw bytes to the ImageFileHeader constructor, which parses them into named
-fields that can be accessed later from Main.
+The whole file is read into memory once; everything else is indexing into
+that byte[]. The optional header is parsed in two layouts selected by
+Magic (0x10B = PE32, 0x20B = PE32+): PE32+ stores ImageBase and the
+stack/heap fields as 64-bit values and its data directories start 16
+bytes later than in PE32.
 
-The IMAGE_OPTIONAL_HEADER comes next. Its size varies between PE32 and PE32+,
-so the parser first reads the SizeOfOptionalHeader field from the already-parsed
-FileHeader, then uses that value to allocate a buffer of the correct length and
-read the Optional Header from disk. The raw bytes are passed to the
-AnalysisOptionalHeader constructor for parsing.
+Four address flavors are handled throughout the parser: file offsets
+(section table, certificates), RVA (import/export/TLS tables), VA (TLS,
+converted by subtracting ImageBase), and resource-relative offsets
+(resource tree). Strings come in two encodings: \0-terminated ASCII for
+DLL and function names, and length-prefixed UTF-16 for resource names.
 
-Finally, the IMAGE_SECTION_HEADER table begins immediately after the Optional
-Header. To reach it, the program computes the offset as:
-
-    NT_HEADER + 24 + SizeOfOptionalHeader + (index × 40)
-
-This skips past the File Header and the variable-length Optional Header to land
-at the correct section entry. Each 40-byte section header is then parsed by the
-ImageSectionHeader constructor, and this process repeats for every section.
+Bounds are checked on every read, malformed structures are skipped, and
+recursive structures (resource tree) carry a depth limit, so the parser
+never crashes on a damaged file.

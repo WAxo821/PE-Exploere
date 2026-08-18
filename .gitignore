@@ -6,3 +6,6 @@ obj/
 *.cache
 *.dll
 *.exe
+
+# test sample: MIT-licensed third-party binary, keep tracked
+!samples/0Harmony.dll
